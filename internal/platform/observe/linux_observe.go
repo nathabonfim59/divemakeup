@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -287,3 +288,30 @@ func projectLogicalRects(rects []domain.Rect, display domain.Rect, img image.Rec
 }
 
 func (b *linuxBackend) Close() error { return nil }
+
+// LookupWindow resolves a niri window id ("niri:<id>") to its identity, read-only, so the broker
+// can verify focus_window targets. Dive's own windows are never returned.
+func (b *linuxBackend) LookupWindow(ctx context.Context, windowID string, excludePIDs []int) (domain.WindowIdentity, error) {
+	idStr, ok := strings.CutPrefix(strings.TrimSpace(windowID), "niri:")
+	if !ok {
+		return domain.WindowIdentity{}, fmt.Errorf("%w: window lookup needs niri window ids", ErrUnsupportedPlatform)
+	}
+	id, err := strconv.ParseUint(idStr, 10, 64)
+	if err != nil {
+		return domain.WindowIdentity{}, fmt.Errorf("observe: invalid window id %q", windowID)
+	}
+	windows, err := niriWindows(ctx)
+	if err != nil {
+		return domain.WindowIdentity{}, err
+	}
+	for _, w := range windows {
+		if w.ID != id {
+			continue
+		}
+		if slices.Contains(excludePIDs, w.PID) {
+			return domain.WindowIdentity{}, errors.New("observe: target window belongs to Dive Makeup")
+		}
+		return w.identity(), nil
+	}
+	return domain.WindowIdentity{}, errors.New("observe: target window not found")
+}

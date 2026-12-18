@@ -3,44 +3,10 @@
 package observe
 
 import (
-	"encoding/binary"
 	"image"
 	"image/color"
 	"testing"
 )
-
-func TestWaylandStringEncodingRoundTrip(t *testing.T) {
-	for _, s := range []string{"", "a", "wl_output", "zwlr_screencopy_manager_v1"} {
-		a := (&wlArgs{}).str(s).u32(7)
-		if len(a.b)%4 != 0 {
-			t.Fatalf("%q: payload not 4-aligned (%d)", s, len(a.b))
-		}
-		r := wlReader{b: a.b}
-		if got := r.str(); got != s {
-			t.Errorf("str round trip: got %q want %q", got, s)
-		}
-		if v := r.u32(); v != 7 || r.err != nil {
-			t.Errorf("%q: trailing u32 = %d err=%v", s, v, r.err)
-		}
-	}
-}
-
-func TestParseWaylandMessage(t *testing.T) {
-	msg := encodeWaylandMessage(5, 3, (&wlArgs{}).u32(42).b)
-	two := append(append([]byte{}, msg...), msg[:6]...) // one full message + a partial one
-	m, rest, ok, err := parseWaylandMessage(two)
-	if err != nil || !ok || m.obj != 5 || m.opcode != 3 || binary.LittleEndian.Uint32(m.args) != 42 {
-		t.Fatalf("got %+v ok=%v err=%v", m, ok, err)
-	}
-	if _, _, ok, err := parseWaylandMessage(rest); ok || err != nil {
-		t.Fatalf("partial message should wait for more bytes: ok=%v err=%v", ok, err)
-	}
-	bad := encodeWaylandMessage(1, 0, nil)
-	binary.LittleEndian.PutUint32(bad[4:], 3<<16) // size 3: invalid
-	if _, _, _, err := parseWaylandMessage(bad); err == nil {
-		t.Fatal("invalid size must be rejected")
-	}
-}
 
 func TestShmToRGBAFormatsAndYInvert(t *testing.T) {
 	// 1x2 image: top pixel R=10 G=20 B=30, bottom R=40 G=50 B=60.

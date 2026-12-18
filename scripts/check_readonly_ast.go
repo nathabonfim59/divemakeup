@@ -41,6 +41,13 @@ var forbiddenSymbols = map[string]struct{}{
 	"SetWindowsHookExA":            {},
 	"AXUIElementPerformAction":     {},
 	"AXUIElementSetAttributeValue": {},
+	// Linux Wayland input injection and niri focus (broker-only internal/executor).
+	"zwlr_virtual_pointer_manager_v1": {},
+	"zwlr_virtual_pointer_v1":         {},
+	"zwp_virtual_keyboard_manager_v1": {},
+	"zwp_virtual_keyboard_v1":         {},
+	"FocusWindow":                     {},
+	"EVIOCGRAB":                       {},
 }
 
 // Strict positive allowlist for dynamic native libraries/procs/symbols/selectors in read-only observe packages.
@@ -743,6 +750,18 @@ func runSelfTests() error {
 			name:        "direct_SendInput",
 			mode:        "readonly-ffi",
 			src:         `package p; func f() { _ = mod.NewProc("SendInput") }`,
+			wantFailure: true,
+		},
+		{
+			name:        "wayland_virtual_pointer_bind",
+			mode:        "readonly-ffi",
+			src:         `package p; func f() { bind(1, "zwlr_virtual_pointer_" + "manager_v1", 2) }`,
+			wantFailure: true,
+		},
+		{
+			name:        "niri_focus_action",
+			mode:        "readonly-ffi",
+			src:         `package p; func f() { _ = map[string]any{"FocusWindow": 1} }`,
 			wantFailure: true,
 		},
 		{

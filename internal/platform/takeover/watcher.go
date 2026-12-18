@@ -80,7 +80,10 @@ type rawInputEvent struct {
 	isRepeat  bool
 	hasPoint  bool
 	point     domain.Point
-	detail    string
+	// pointUnknown marks a click whose screen position the platform cannot know (Linux evdev on
+	// Wayland). See approvalExcludesPointer.
+	pointUnknown bool
+	detail       string
 }
 
 type watcherLifecycle uint8
@@ -342,6 +345,12 @@ func (w *Watcher) approvalExcludesPointer(now time.Time, ev rawInputEvent) bool 
 		return true
 	}
 	if ev.kind == rawMouseClick && ev.hasPoint && rect.Valid() && rect.Contains(ev.point) {
+		return true
+	}
+	// Where click positions cannot be known (Linux evdev on Wayland), a click while an approval is
+	// pending cannot be told apart from the deliberate Approve/Reject click, so it is let through.
+	// Nothing executes until the approval completes, and keyboard, Escape and wheel stay armed.
+	if ev.kind == rawMouseClick && ev.pointUnknown && !ev.hasPoint {
 		return true
 	}
 	return false
