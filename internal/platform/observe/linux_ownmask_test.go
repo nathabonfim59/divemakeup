@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"image"
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -149,5 +150,26 @@ func TestProjectLogicalRectsClipsAndSkipsOtherDisplays(t *testing.T) {
 	want := []image.Rectangle{image.Rect(3722, 2094, 3840, 2160)}
 	if len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestLookupWindowOnNiri(t *testing.T) {
+	fakeNiri(t, map[string]any{"Windows": []any{
+		map[string]any{"id": 26, "pid": os.Getpid(), "app_id": "divemakeup", "title": "Settings"},
+		map[string]any{"id": 31, "pid": 1, "app_id": "firefox", "title": "Docs"},
+	}})
+	b := newMaskBackend()
+	w, err := b.LookupWindow(context.Background(), "niri:31", []int{os.Getpid()})
+	if err != nil || w.WindowID != "niri:31" || w.AppID != "firefox" || w.PID != 1 {
+		t.Fatalf("lookup: %+v %v", w, err)
+	}
+	if _, err := b.LookupWindow(context.Background(), "niri:26", []int{os.Getpid()}); err == nil {
+		t.Fatal("Dive's own windows must never be returned as targets")
+	}
+	if _, err := b.LookupWindow(context.Background(), "niri:99", nil); err == nil {
+		t.Fatal("missing windows must fail")
+	}
+	if _, err := b.LookupWindow(context.Background(), "hwnd:1", nil); err == nil {
+		t.Fatal("non-niri ids must fail")
 	}
 }

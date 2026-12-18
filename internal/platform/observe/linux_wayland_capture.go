@@ -3,6 +3,8 @@
 package observe
 
 import (
+	"github.com/web-casa/divemakeup/internal/platform/observe/wlwire"
+
 	"context"
 	"errors"
 	"fmt"
@@ -97,17 +99,17 @@ func openWaylandSession(ctx context.Context) (*waylandSession, error) {
 		}
 	}()
 
-	registry := conn.newID()
-	if err := conn.send(wlDisplayID, 1, (&wlArgs{}).u32(registry)); err != nil {
+	registry := conn.NewID()
+	if err := conn.Send(wlDisplayID, 1, (&wlArgs{}).U32(registry)); err != nil {
 		return nil, err
 	}
 	var globals []waylandGlobal
-	if err := conn.roundtrip(func(m wlMessage) error {
-		if m.obj == registry && m.opcode == 0 {
-			r := wlReader{b: m.args}
-			g := waylandGlobal{name: r.u32(), iface: r.str(), version: r.u32()}
-			if r.err != nil {
-				return r.err
+	if err := conn.Roundtrip(func(m wlMessage) error {
+		if m.Obj == registry && m.Opcode == 0 {
+			r := wlwire.NewReader(m.Args)
+			g := waylandGlobal{name: r.U32(), iface: r.Str(), version: r.U32()}
+			if r.Err() != nil {
+				return r.Err()
 			}
 			globals = append(globals, g)
 		}
@@ -117,8 +119,8 @@ func openWaylandSession(ctx context.Context) (*waylandSession, error) {
 	}
 
 	bind := func(g waylandGlobal, version uint32) (uint32, error) {
-		id := conn.newID()
-		err := conn.send(registry, 0, (&wlArgs{}).u32(g.name).str(g.iface).u32(version).u32(id))
+		id := conn.NewID()
+		err := conn.Send(registry, 0, (&wlArgs{}).U32(g.name).Str(g.iface).U32(version).U32(id))
 		return id, err
 	}
 
@@ -156,8 +158,8 @@ func openWaylandSession(ctx context.Context) (*waylandSession, error) {
 	xdgFor := map[uint32]*waylandOutput{}
 	if xdgManager != 0 {
 		for _, o := range s.outputs {
-			id := conn.newID()
-			if err := conn.send(xdgManager, 1, (&wlArgs{}).u32(id).u32(o.objID)); err != nil {
+			id := conn.NewID()
+			if err := conn.Send(xdgManager, 1, (&wlArgs{}).U32(id).U32(o.objID)); err != nil {
 				return nil, err
 			}
 			xdgFor[id] = o
@@ -169,51 +171,51 @@ func openWaylandSession(ctx context.Context) (*waylandSession, error) {
 	}
 
 	handle := func(m wlMessage) error {
-		r := wlReader{b: m.args}
-		if o, ok := byObj[m.obj]; ok {
-			switch m.opcode {
+		r := wlwire.NewReader(m.Args)
+		if o, ok := byObj[m.Obj]; ok {
+			switch m.Opcode {
 			case 0: // geometry
-				o.X, o.Y = r.i32(), r.i32()
-				_, _, _ = r.i32(), r.i32(), r.i32() // physical mm, subpixel
-				o.Make, o.Model = r.str(), r.str()
-				o.Transform = WlrootsTransform(r.i32() & 7)
+				o.X, o.Y = r.I32(), r.I32()
+				_, _, _ = r.I32(), r.I32(), r.I32() // physical mm, subpixel
+				o.Make, o.Model = r.Str(), r.Str()
+				o.Transform = WlrootsTransform(r.I32() & 7)
 			case 1: // mode
-				flags, w, h := r.u32(), r.i32(), r.i32()
+				flags, w, h := r.U32(), r.I32(), r.I32()
 				if flags&1 != 0 {
 					o.ModeW, o.ModeH = w, h
 				}
 			case 3: // scale
-				o.Scale = r.i32()
+				o.Scale = r.I32()
 			case 4: // name
-				o.Name = r.str()
+				o.Name = r.Str()
 			case 5: // description
-				o.Description = r.str()
+				o.Description = r.Str()
 			}
-			return r.err
+			return r.Err()
 		}
-		if o, ok := xdgFor[m.obj]; ok {
-			switch m.opcode {
+		if o, ok := xdgFor[m.Obj]; ok {
+			switch m.Opcode {
 			case 0:
-				o.LogicalX, o.LogicalY = r.i32(), r.i32()
+				o.LogicalX, o.LogicalY = r.I32(), r.I32()
 				o.hasLogical = true
 			case 1:
-				o.LogicalW, o.LogicalH = r.i32(), r.i32()
+				o.LogicalW, o.LogicalH = r.I32(), r.I32()
 			case 3:
-				if n := r.str(); o.Name == "" {
+				if n := r.Str(); o.Name == "" {
 					o.Name = n
 				}
 			}
-			return r.err
+			return r.Err()
 		}
-		if m.obj == s.shm && m.opcode == 0 {
-			s.shmFormats[r.u32()] = true
-			return r.err
+		if m.Obj == s.shm && m.Opcode == 0 {
+			s.shmFormats[r.U32()] = true
+			return r.Err()
 		}
 		return nil
 	}
 	// Two roundtrips: the first delivers wl_output/xdg-output events, the second catches any late ones.
 	for i := 0; i < 2; i++ {
-		if err := conn.roundtrip(handle); err != nil {
+		if err := conn.Roundtrip(handle); err != nil {
 			return nil, err
 		}
 	}
@@ -259,32 +261,32 @@ func (s *waylandSession) captureOutput(o *waylandOutput) (*image.RGBA, error) {
 		return nil, errScreencopyUnsupported
 	}
 	c := s.conn
-	frame := c.newID()
-	if err := c.send(s.screencopy, 0, (&wlArgs{}).u32(frame).i32(0).u32(o.objID)); err != nil {
+	frame := c.NewID()
+	if err := c.Send(s.screencopy, 0, (&wlArgs{}).U32(frame).I32(0).U32(o.objID)); err != nil {
 		return nil, err
 	}
-	defer func() { _ = c.send(frame, 1, nil) }() // zwlr_screencopy_frame_v1.destroy
+	defer func() { _ = c.Send(frame, 1, nil) }() // zwlr_screencopy_frame_v1.destroy
 
 	var chosen *screencopyBuffer
 	var flags uint32
 	bufferDone := false
 	for !bufferDone {
-		m, err := c.read()
+		m, err := c.Read()
 		if err != nil {
 			return nil, err
 		}
-		if err := c.dispatchCommon(m); err != nil {
+		if err := c.DispatchCommon(m); err != nil {
 			return nil, err
 		}
-		if m.obj != frame {
+		if m.Obj != frame {
 			continue
 		}
-		r := wlReader{b: m.args}
-		switch m.opcode {
+		r := wlwire.NewReader(m.Args)
+		switch m.Opcode {
 		case 0: // buffer (shm)
-			b := screencopyBuffer{format: r.u32(), width: r.u32(), height: r.u32(), stride: r.u32()}
-			if r.err != nil {
-				return nil, r.err
+			b := screencopyBuffer{format: r.U32(), width: r.U32(), height: r.U32(), stride: r.U32()}
+			if r.Err() != nil {
+				return nil, r.Err()
 			}
 			if chosen == nil && shmFormatSupported(b.format) {
 				bb := b
@@ -294,7 +296,7 @@ func (s *waylandSession) captureOutput(o *waylandOutput) (*image.RGBA, error) {
 				bufferDone = true // v1/v2 send exactly one buffer event and expect copy right away
 			}
 		case 1: // flags
-			flags = r.u32()
+			flags = r.U32()
 		case 3: // failed
 			return nil, fmt.Errorf("observe: screencopy failed for output %s", o.Name)
 		case 6: // buffer_done (v3)
@@ -319,39 +321,39 @@ func (s *waylandSession) captureOutput(o *waylandOutput) (*image.RGBA, error) {
 		return nil, err
 	}
 
-	pool, buffer := c.newID(), c.newID()
-	if err := c.sendWithFD(s.shm, 0, (&wlArgs{}).u32(pool).i32(int32(size)), int(f.Fd())); err != nil {
+	pool, buffer := c.NewID(), c.NewID()
+	if err := c.SendWithFD(s.shm, 0, (&wlArgs{}).U32(pool).I32(int32(size)), int(f.Fd())); err != nil {
 		return nil, err
 	}
-	if err := c.send(pool, 0, (&wlArgs{}).u32(buffer).i32(0).i32(int32(chosen.width)).i32(int32(chosen.height)).i32(int32(chosen.stride)).u32(chosen.format)); err != nil {
+	if err := c.Send(pool, 0, (&wlArgs{}).U32(buffer).I32(0).I32(int32(chosen.width)).I32(int32(chosen.height)).I32(int32(chosen.stride)).U32(chosen.format)); err != nil {
 		return nil, err
 	}
 	defer func() {
-		_ = c.send(buffer, 0, nil) // wl_buffer.destroy
-		_ = c.send(pool, 1, nil)   // wl_shm_pool.destroy
+		_ = c.Send(buffer, 0, nil) // wl_buffer.destroy
+		_ = c.Send(pool, 1, nil)   // wl_shm_pool.destroy
 	}()
-	if err := c.send(frame, 0, (&wlArgs{}).u32(buffer)); err != nil { // copy
+	if err := c.Send(frame, 0, (&wlArgs{}).U32(buffer)); err != nil { // copy
 		return nil, err
 	}
 	for {
-		m, err := c.read()
+		m, err := c.Read()
 		if err != nil {
 			return nil, err
 		}
-		if err := c.dispatchCommon(m); err != nil {
+		if err := c.DispatchCommon(m); err != nil {
 			return nil, err
 		}
-		if m.obj != frame {
+		if m.Obj != frame {
 			continue
 		}
-		if m.opcode == 1 {
-			r := wlReader{b: m.args}
-			flags = r.u32()
+		if m.Opcode == 1 {
+			r := wlwire.NewReader(m.Args)
+			flags = r.U32()
 		}
-		if m.opcode == 3 {
+		if m.Opcode == 3 {
 			return nil, fmt.Errorf("observe: screencopy failed for output %s", o.Name)
 		}
-		if m.opcode == 2 { // ready
+		if m.Opcode == 2 { // ready
 			break
 		}
 	}

@@ -250,6 +250,21 @@ go build -o bin/ ./cmd/...
 ./bin/dive-launcher --lang en
 ```
 
+#### Linux action mode (fork)
+
+On Wayland compositors with the wlroots virtual input protocols (niri, sway, Hyprland, river), an
+MCP client such as Claude Code can move the mouse, click and type after you approve each step
+([ADR-0009](docs/adr/0009-linux-input.md)). The broker refuses to act until it can watch your own
+keyboard and mouse, so you can take over at any time, and that needs read access to `/dev/input`:
+
+```bash
+sudo usermod -aG input "$USER"   # then log out and back in
+./bin/dive-launcher --print-mcp-config   # add "--accept-execution-consent" to args once you have read ADR-0003
+```
+
+Pressing **Esc**, typing or clicking anywhere stops the agent immediately. GNOME and KDE do not
+offer these protocols, so action mode stays off there.
+
 ### 2. Diagnostics, Benchmarks, Zero-Network Eval &amp; MCP Setup
 
 ```bash
@@ -338,6 +353,9 @@ Dive Makeup is a **100% Clean-Room** Apache-2.0 implementation with zero AGPL, G
 - [ADR-0004: Unified Multi-Process Launcher &amp; Read-Only RoleUI IPC](docs/adr/0004-unified-launcher-roleui-ipc.md)
 - [ADR-0005: M1.5 Optional Accessibility Grounding Boundaries](docs/adr/0005-m15-optional-accessibility-boundaries.md)
 - [ADR-0006: Opt-In CLI Subscription Bridge Trust Boundary](docs/adr/0006-cli-subscription-bridge-trust-boundary.md)
+- [ADR-0007: Hex + Claude CLI Bridge](docs/adr/0007-hex-claude-bridge.md)
+- [ADR-0008: Linux Wayland Screen Capture](docs/adr/0008-linux-wayland-capture.md)
+- [ADR-0009: Linux Wayland Input Executor &amp; evdev Takeover Watcher](docs/adr/0009-linux-input.md)
 - [Clean-Room Provenance &amp; Compliance](docs/CLEANROOM.md)
 - [Code Signing Policy (Apple Notary &amp; SignPath Foundation)](docs/CODE_SIGNING_POLICY.md)
 - [Microsoft Store 7.20 Disclosure Draft](docs/compliance/ms-store-7.20-draft.md)
