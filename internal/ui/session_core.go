@@ -3297,6 +3297,17 @@ func (c *SessionCore) notifyPhase(phase control.SessionPhase, ep uint64) {
 	}
 }
 
+// SetOwnSurfacesProvider installs the provider of Dive's own on-screen surfaces on the capture
+// observer, for platforms without OS-level own-window exclusion (Linux Wayland).
+func (c *SessionCore) SetOwnSurfacesProvider(fn observe.OwnSurfacesFunc) {
+	type ownSurfacesSetter interface {
+		SetOwnSurfacesProvider(observe.OwnSurfacesFunc)
+	}
+	if ex, ok := c.observer.(ownSurfacesSetter); ok {
+		ex.SetOwnSurfacesProvider(fn)
+	}
+}
+
 // SetExtraExcludePIDs dynamically updates auxiliary Dive Makeup helper PIDs (e.g. dive-approval
 // during controlled execution) on the underlying capture observer so approval windows never
 // trigger capture self-pollution (ADR-0004).

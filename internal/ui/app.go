@@ -1680,6 +1680,7 @@ func (a *DesktopApp) Run() error {
 		// 5. Dynamic per-display Overlay windows with complete destroy + security-flag rebuild (Pi P1-7)
 		// and on-demand Show/Hide so idle startup NEVER places a full-screen window over user apps.
 		overlayWins := make(map[string]*mygo.Window)
+		overlayStores := make(map[string]*OverlayStore)
 		var overlayUnsubs []func()
 		clearOverlaySubscriptions := func() {
 			for _, unsub := range overlayUnsubs {
@@ -1695,6 +1696,7 @@ func (a *DesktopApp) Run() error {
 			w.SetVisibleOnAllWorkspaces(true)
 			w.SetIgnoreMouseEvents(true)
 			overlayWins[did] = w
+			overlayStores[did] = st
 
 			var shown atomic.Bool
 			shown.Store(st.ShouldShow())
@@ -1776,6 +1778,48 @@ func (a *DesktopApp) Run() error {
 			}
 		})
 
+		// Where Dive's own surfaces are on screen, for capture backends that cannot exclude them
+		// (Linux Wayland): the LiveBar and QuickInput layer surfaces and what each overlay drew.
+		// Read on the main thread; a slow main thread yields ok=false, which keeps the capture
+		// from being treated as masked rather than blocking it.
+		a.Core.SetOwnSurfacesProvider(func(ctx context.Context) ([]domain.Rect, bool) {
+			ch := make(chan []domain.Rect, 1)
+			go mygo.RunOnMain(func() {
+				if quitting.Load() {
+					return
+				}
+				var rects []domain.Rect
+				for _, w := range []*mygo.Window{liveWin, inputWin} {
+					if w != nil && w.IsVisible() {
+						b := w.Bounds()
+						rects = append(rects, domain.Rect{X: float64(b.X), Y: float64(b.Y), Width: float64(b.Width), Height: float64(b.Height)})
+					}
+				}
+				now := time.Now()
+				for did, w := range overlayWins {
+					st := overlayStores[did]
+					if w == nil || st == nil {
+						continue
+					}
+					b := w.Bounds()
+					for _, r := range st.PaintedMasks(now, w.IsVisible()) {
+						r.X += float64(b.X)
+						r.Y += float64(b.Y)
+						rects = append(rects, r)
+					}
+				}
+				ch <- rects
+			})
+			select {
+			case r := <-ch:
+				return r, true
+			case <-ctx.Done():
+				return nil, false
+			case <-time.After(400 * time.Millisecond):
+				return nil, false
+			}
+		})
+
 		// Post-runloop Keychain refresh: ensures macOS Keychain is queried AFTER Cocoa NSApplication
 		// has finished launching so saved API keys never falsely report "Not Set" on reopen.
 		if !a.opts.SmokeExit {
@@ -1796,6 +1840,7 @@ func (a *DesktopApp) Run() error {
 					w.Destroy()
 				}
 				delete(overlayWins, id)
+				delete(overlayStores, id)
 			}
 
 			displays := mygo.Screen.Displays()

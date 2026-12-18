@@ -74,6 +74,18 @@ func TestLiveObserverCapture(t *testing.T) {
 	for _, d := range displays {
 		ids = append(ids, d.ID)
 	}
+	// A real niri lookup with a UI-reported LiveBar-sized surface at the top-left.
+	obs.SetOwnSurfacesProvider(func(context.Context) ([]domain.Rect, bool) {
+		return []domain.Rect{{X: displays[0].LogicalBounds.X + 20, Y: displays[0].LogicalBounds.Y + 20, Width: 300, Height: 60}}, true
+	})
+	if out, err := obs.CaptureDetailed(ctx, ports.CaptureRequest{SessionID: "live", Epoch: 1, ShareMode: domain.SharePinnedDisplay, AuthorizedDisplayIDs: ids[:1]}); err != nil {
+		t.Fatalf("CaptureDetailed: %v", err)
+	} else {
+		t.Logf("exclusion with own-surface masking: %v", out.Exclusion)
+		if dir := os.Getenv("DIVE_LIVE_WAYLAND_OUT"); dir != "" {
+			_ = os.WriteFile(filepath.Join(dir, "observation-masked.jpg"), out.Snapshot.EncodedJPEG, 0o600)
+		}
+	}
 	for _, mode := range []struct {
 		name string
 		req  ports.CaptureRequest
