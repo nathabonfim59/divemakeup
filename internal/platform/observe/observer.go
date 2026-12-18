@@ -133,6 +133,10 @@ func newWithBackend(backend platformBackend, opts Options) *Observer {
 	timeout := opts.CaptureTimeout
 	if timeout <= 0 {
 		timeout = 1500 * time.Millisecond
+		// Backends with slower capture paths (e.g. the Linux xdg-desktop-portal fallback) may ask for more.
+		if h, ok := backend.(interface{ captureTimeoutHint() time.Duration }); ok && h.captureTimeoutHint() > timeout {
+			timeout = h.captureTimeoutHint()
+		}
 	}
 	pids := slices.Clone(opts.ExcludePIDs)
 	selfPID := os.Getpid()

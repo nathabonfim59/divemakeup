@@ -206,6 +206,8 @@ provider and STT settings. Claude runs with **no tools, no MCP servers, plan mod
 environment and an empty read-only working directory**, so a malicious screen cannot make it act on
 your machine. See [ADR-0007](docs/adr/0007-hex-claude-bridge.md).
 
+**Linux screen capture (Wayland):** displays come from `wl_output`/`xdg-output`, numbered the same way as Settings. Pixels come from `wlr-screencopy` on niri, sway, Hyprland and river (no dialog, no files, about 20–70 ms), or from the xdg-desktop-portal Screenshot API on GNOME/KDE, which may ask once to allow screenshots. On a headless machine, grant it without the dialog: `gdbus call --session -d org.freedesktop.impl.portal.PermissionStore -o /org/freedesktop/impl/portal/PermissionStore -m org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot divemakeup "['yes']"`. X11 sessions are not supported yet. See [ADR-0008](docs/adr/0008-linux-wayland-capture.md).
+
 **Arch Linux:** `sudo pacman -U divemakeup-*.pkg.tar.zst` from the release (or build it with `VERSION=x.y.z ARCH=amd64 ./scripts/package_arch.sh`), then `systemctl --user enable --now dive-claude-bridge`.
 
 **Requirements:** [Hex](https://hex.kitlangton.com) 3.5+ running with a model installed, and the
