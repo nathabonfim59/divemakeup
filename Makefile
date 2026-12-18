@@ -46,9 +46,9 @@ build-all:
 	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -o bin/darwin-arm64/ ./cmd/...
 	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 $(GO) build -o bin/darwin-amd64/ ./cmd/...
 	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -ldflags="-H=windowsgui" -o bin/windows-amd64/ ./cmd/dive ./cmd/dive-approval ./cmd/dive-launcher
-	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -o bin/windows-amd64/ ./cmd/dive-broker ./cmd/dive-supervisor ./cmd/dive-runtime ./cmd/dive-mcp
+	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -o bin/windows-amd64/ ./cmd/dive-broker ./cmd/dive-supervisor ./cmd/dive-runtime ./cmd/dive-mcp ./cmd/dive-claude-bridge
 	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows GOARCH=arm64 $(GO) build -ldflags="-H=windowsgui" -o bin/windows-arm64/ ./cmd/dive ./cmd/dive-approval ./cmd/dive-launcher
-	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows GOARCH=arm64 $(GO) build -o bin/windows-arm64/ ./cmd/dive-broker ./cmd/dive-supervisor ./cmd/dive-runtime ./cmd/dive-mcp
+	GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows GOARCH=arm64 $(GO) build -o bin/windows-arm64/ ./cmd/dive-broker ./cmd/dive-supervisor ./cmd/dive-runtime ./cmd/dive-mcp ./cmd/dive-claude-bridge
 
 package-macos:
 	GO_BIN="$(GO)" VERSION="$(VERSION)" BUNDLE_MODE="$(or $(BUNDLE_MODE),thin)" ARCH=arm64 ./scripts/package_macos.sh

@@ -161,6 +161,7 @@ ZERO_MYGO_PKGS=(
   ./cmd/dive-supervisor
   ./cmd/dive-runtime
   ./cmd/dive-mcp
+  ./cmd/dive-claude-bridge
 )
 for opt_pkg in ./internal/config ./internal/media ./internal/engine ./internal/adapters/realtime; do
   if [[ -d "$opt_pkg" ]]; then
@@ -237,6 +238,7 @@ EXPECTED_CMDS=(
   "dive-supervisor"
   "dive-runtime"
   "dive-mcp"
+  "dive-claude-bridge"
 )
 
 BUILD_DIR="$(mktemp -d)"
@@ -306,6 +308,10 @@ for target in "${TARGETS[@]}"; do
     fi
     # Gate 2e (Codex P1-6 & P2-6 & ADR-0004): Proposers & Launcher NEVER link broker/executor/input/takeover, internal/store, or modernc.org/sqlite directly.
     check_forbidden_deps "Gate2e-Proposer:${target}" '^(github\.com/web-casa/divemakeup/internal/(broker|input|executor|store|platform/takeover)|modernc\.org/sqlite)($|/)' ./cmd/dive-launcher ./internal/launcher/... ./cmd/dive-runtime ./cmd/dive-mcp ./internal/engine/classic/... ./internal/mcpserver/...
+    # ADR-0007: the Hex + Claude subscription bridge is a standalone sidecar; it must link NO Dive Makeup
+    # internal package (so it can never reach a write/input path), and ./cmd/dive must never link it.
+    check_forbidden_deps "Gate2f-ClaudeBridge:${target}" '^github\.com/web-casa/divemakeup/internal($|/)' ./cmd/dive-claude-bridge
+    check_forbidden_deps "Gate2f-ClaudeBridgeUnlinked:${target}" '^github\.com/web-casa/divemakeup/cmd/dive-claude-bridge($|/)' ./cmd/dive ./cmd/dive-launcher ./cmd/dive-runtime
     # Verify cmd/dive never directly imports github.com/egoist/mygo (must route through Gate2d-checked internal/ui).
     if ! dive_imports="$("$GO_BIN" list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' ./cmd/dive)"; then
       echo "FAIL [Gate2d:${target}]: go list imports for ./cmd/dive failed" >&2
@@ -327,7 +333,7 @@ for target in "${TARGETS[@]}"; do
     mkdir -p "$out_dir"
     if [[ "$GOOS" == "windows" ]]; then
       "$GO_BIN" build -ldflags="-H=windowsgui" -o "${out_dir}/" ./cmd/dive ./cmd/dive-approval ./cmd/dive-launcher
-      "$GO_BIN" build -o "${out_dir}/" ./cmd/dive-broker ./cmd/dive-supervisor ./cmd/dive-runtime ./cmd/dive-mcp
+      "$GO_BIN" build -o "${out_dir}/" ./cmd/dive-broker ./cmd/dive-supervisor ./cmd/dive-runtime ./cmd/dive-mcp ./cmd/dive-claude-bridge
     else
       "$GO_BIN" build -o "${out_dir}/" ./cmd/...
     fi
@@ -349,7 +355,7 @@ for target in "${TARGETS[@]}"; do
     fi
   )
 done
-echo "PASS: All ${#TARGETS[@]} targets passed isolation gates, AST read-only allowlist, and produced all 7 CGO_ENABLED=0 binaries."
+echo "PASS: All ${#TARGETS[@]} targets passed isolation gates, AST read-only allowlist, and produced all ${#EXPECTED_CMDS[@]} CGO_ENABLED=0 binaries."
 
 echo "=== Gate 5a: Unit tests (CGO_ENABLED=0) ==="
 CGO_ENABLED=0 "$GO_BIN" test -count=1 ./...

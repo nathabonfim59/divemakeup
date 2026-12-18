@@ -140,7 +140,7 @@ for bin in dive dive-approval dive-launcher; do
     -o "${STAGE_DIR}/${bin}.exe" \
     "./cmd/${bin}"
 done
-for bin in dive-broker dive-supervisor dive-runtime dive-mcp; do
+for bin in dive-broker dive-supervisor dive-runtime dive-mcp dive-claude-bridge; do
   echo "  -> building ./cmd/${bin} (windows/${ARCH})"
   CGO_ENABLED=0 GOOS=windows GOARCH="$ARCH" "$GO" build \
     -trimpath \

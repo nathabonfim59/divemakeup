@@ -190,6 +190,48 @@ Download prebuilt installers from **[GitHub Releases](https://github.com/web-cas
 
 ---
 
+## Fork: Hex voice input + Claude subscription (no API keys)
+
+This fork adds **`dive-claude-bridge`**, a loopback-only sidecar that runs the whole tutor loop on a
+Claude Pro/Max subscription with local speech recognition:
+
+```
+push-to-talk ─► Dive Makeup mic ─► bridge ─► hex transcribe      (local model, audio never leaves the machine)
+transcript + screenshot ─────────► bridge ─► claude -p           (your subscription, your default model)
+reply + dive-annotations ◄─────────────────┘  → text bubble + on-screen overlays
+```
+
+`./cmd/dive` is unchanged (still zero `os/exec`). It reaches the bridge through the existing Custom
+provider and STT settings. Claude runs with **no tools, no MCP servers, plan mode, a scrubbed
+environment and an empty read-only working directory**, so a malicious screen cannot make it act on
+your machine. See [ADR-0007](docs/adr/0007-hex-claude-bridge.md).
+
+**Requirements:** [Hex](https://hex.kitlangton.com) 3.5+ running with a model installed, and the
+`claude` CLI signed in (`claude` → `/login` with your subscription).
+
+```bash
+go build -o ~/.local/bin/dive-claude-bridge ./cmd/dive-claude-bridge
+cp packaging/linux/dive-claude-bridge.service ~/.config/systemd/user/
+systemctl --user enable --now dive-claude-bridge     # or run: dive-claude-bridge
+dive-claude-bridge -print-token                      # the token to paste below
+```
+
+In Dive Makeup → Settings:
+
+| Setting | Value |
+| --- | --- |
+| Provider | **Custom** |
+| Protocol | **Anthropic-compatible** |
+| Base URL | `http://127.0.0.1:8765/v1` |
+| Model | `claude-vision-default` (your Claude Code default; `default` also works), or `claude-sonnet` / `claude-opus` / `claude-haiku-vision` / any full model id |
+| API key | output of `dive-claude-bridge -print-token` |
+| Speech → STT | **Enabled**, OpenAI-compatible, base URL `http://127.0.0.1:8765/v1`, model `hex` |
+| Speech → TTS | off (replies are text + overlays) |
+
+The STT client reuses the Custom API key automatically, because both settings point at the same host.
+Bridge flags: `-addr`, `-model` (force a model for every turn), `-claude` / `-hex` (binary paths),
+`-timeout`, `-token-file`.
+
 ## Quick Start
 
 ### 1. Build &amp; Launch Locally

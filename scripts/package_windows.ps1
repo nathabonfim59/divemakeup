@@ -136,13 +136,13 @@ try {
     $GuiLdFlags = "-s -w -H=windowsgui -X github.com/web-casa/divemakeup/internal/launcher.Version=$Version -X github.com/web-casa/divemakeup/internal/ui.AppVersion=$Version"
     $CliLdFlags = "-s -w -X github.com/web-casa/divemakeup/internal/launcher.Version=$Version -X github.com/web-casa/divemakeup/internal/ui.AppVersion=$Version"
 
-    $AllBins = @("dive", "dive-approval", "dive-launcher", "dive-broker", "dive-supervisor", "dive-runtime", "dive-mcp")
+    $AllBins = @("dive", "dive-approval", "dive-launcher", "dive-broker", "dive-supervisor", "dive-runtime", "dive-mcp", "dive-claude-bridge")
     foreach ($bin in @("dive", "dive-approval", "dive-launcher")) {
         Write-Host "  -> building ./cmd/$bin (windows/$Arch, windowsgui)"
         & $GoBin build -trimpath -ldflags="$GuiLdFlags" -o (Join-Path $StageDir "$bin.exe") "./cmd/$bin"
         if ($LASTEXITCODE -ne 0) { throw "build $bin failed" }
     }
-    foreach ($bin in @("dive-broker", "dive-supervisor", "dive-runtime", "dive-mcp")) {
+    foreach ($bin in @("dive-broker", "dive-supervisor", "dive-runtime", "dive-mcp", "dive-claude-bridge")) {
         Write-Host "  -> building ./cmd/$bin (windows/$Arch)"
         & $GoBin build -trimpath -ldflags="$CliLdFlags" -o (Join-Path $StageDir "$bin.exe") "./cmd/$bin"
         if ($LASTEXITCODE -ne 0) { throw "build $bin failed" }

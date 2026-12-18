@@ -94,6 +94,7 @@ ALL_CMDS=(
   dive-runtime
   dive-mcp
   dive-launcher
+  dive-claude-bridge
 )
 
 for bin in "${ALL_CMDS[@]}"; do
@@ -108,6 +109,7 @@ done
 
 cp packaging/assets/icon-1024.png "${STAGE_DIR}/divemakeup.png"
 cp packaging/linux/divemakeup.desktop.tmpl "${STAGE_DIR}/divemakeup.desktop"
+sed "s|%h/.local/bin/dive-claude-bridge|/opt/divemakeup/dive-claude-bridge|" packaging/linux/dive-claude-bridge.service > "${STAGE_DIR}/dive-claude-bridge.service"
 if [[ -f LICENSE ]]; then cp LICENSE "${STAGE_DIR}/LICENSE"; fi
 if [[ -f THIRD_PARTY_NOTICES.md ]]; then cp THIRD_PARTY_NOTICES.md "${STAGE_DIR}/THIRD_PARTY_NOTICES.md"; fi
 if [[ -f README.md ]]; then cp README.md "${STAGE_DIR}/README.md"; fi
@@ -164,7 +166,7 @@ DESKTOP_DIR="${HOME}/.local/share/applications"
 ICON_DIR="${HOME}/.local/share/icons/hicolor/1024x1024/apps"
 
 mkdir -p "$APP_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
-for bin in dive dive-broker dive-approval dive-supervisor dive-runtime dive-mcp dive-launcher; do
+for bin in dive dive-broker dive-approval dive-supervisor dive-runtime dive-mcp dive-launcher dive-claude-bridge; do
   install -m 0755 "${SRC_DIR}/${bin}" "${APP_DIR}/${bin}"
 done
 if [[ -d "${SRC_DIR}/local-llm" ]]; then
@@ -174,6 +176,10 @@ fi
 install -m 0644 "${SRC_DIR}/divemakeup.png" "${ICON_DIR}/divemakeup.png"
 sed "s|/opt/divemakeup/dive-launcher|${APP_DIR}/dive-launcher|g" "${SRC_DIR}/divemakeup.desktop" > "${DESKTOP_DIR}/divemakeup.desktop"
 ln -sf "${APP_DIR}/dive-launcher" "${BIN_DIR}/divemakeup"
+ln -sf "${APP_DIR}/dive-claude-bridge" "${BIN_DIR}/dive-claude-bridge"
+mkdir -p "${HOME}/.config/systemd/user"
+sed "s|/opt/divemakeup/dive-claude-bridge|${APP_DIR}/dive-claude-bridge|" "${SRC_DIR}/dive-claude-bridge.service" > "${HOME}/.config/systemd/user/dive-claude-bridge.service"
+echo "Hex + Claude bridge unit: systemctl --user enable --now dive-claude-bridge"
 echo "Installed Dive Makeup to ${APP_DIR}"
 echo "Launcher symlink: ${BIN_DIR}/divemakeup"
 EOF
@@ -199,7 +205,8 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     "${DEB_ROOT}/usr/share/applications" \
     "${DEB_ROOT}/usr/share/pixmaps" \
     "${DEB_ROOT}/usr/share/icons/hicolor/1024x1024/apps" \
-    "${DEB_ROOT}/usr/share/doc/divemakeup"
+    "${DEB_ROOT}/usr/share/doc/divemakeup" \
+    "${DEB_ROOT}/usr/lib/systemd/user"
 
   for bin in "${ALL_CMDS[@]}"; do
     install -m 0755 "${STAGE_DIR}/${bin}" "${DEB_ROOT}/opt/divemakeup/${bin}"
@@ -208,6 +215,8 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     cp -R "${STAGE_DIR}/local-llm" "${DEB_ROOT}/opt/divemakeup/local-llm"
   fi
   ln -s /opt/divemakeup/dive-launcher "${DEB_ROOT}/usr/bin/divemakeup"
+  ln -s /opt/divemakeup/dive-claude-bridge "${DEB_ROOT}/usr/bin/dive-claude-bridge"
+  install -m 0644 "${STAGE_DIR}/dive-claude-bridge.service" "${DEB_ROOT}/usr/lib/systemd/user/dive-claude-bridge.service"
   install -m 0644 "${STAGE_DIR}/divemakeup.desktop" "${DEB_ROOT}/usr/share/applications/divemakeup.desktop"
   install -m 0644 "${STAGE_DIR}/divemakeup.png" "${DEB_ROOT}/usr/share/pixmaps/divemakeup.png"
   install -m 0644 "${STAGE_DIR}/divemakeup.png" "${DEB_ROOT}/usr/share/icons/hicolor/1024x1024/apps/divemakeup.png"
@@ -297,11 +306,14 @@ mkdir -p %{buildroot}/usr/share/applications
 mkdir -p %{buildroot}/usr/share/pixmaps
 mkdir -p %{buildroot}/usr/share/icons/hicolor/1024x1024/apps
 mkdir -p %{buildroot}/usr/share/doc/divemakeup
-for bin in dive dive-broker dive-approval dive-supervisor dive-runtime dive-mcp dive-launcher; do
+mkdir -p %{buildroot}/usr/lib/systemd/user
+for bin in dive dive-broker dive-approval dive-supervisor dive-runtime dive-mcp dive-launcher dive-claude-bridge; do
   install -m 0755 "${RPM_SRC}/\${bin}" "%{buildroot}/opt/divemakeup/\${bin}"
 done
 ${RPM_LOCAL_LLM_INSTALL}
 ln -s /opt/divemakeup/dive-launcher %{buildroot}/usr/bin/divemakeup
+ln -s /opt/divemakeup/dive-claude-bridge %{buildroot}/usr/bin/dive-claude-bridge
+install -m 0644 "${RPM_SRC}/dive-claude-bridge.service" %{buildroot}/usr/lib/systemd/user/dive-claude-bridge.service
 install -m 0644 "${RPM_SRC}/divemakeup.desktop" %{buildroot}/usr/share/applications/divemakeup.desktop
 install -m 0644 "${RPM_SRC}/divemakeup.png" %{buildroot}/usr/share/pixmaps/divemakeup.png
 install -m 0644 "${RPM_SRC}/divemakeup.png" %{buildroot}/usr/share/icons/hicolor/1024x1024/apps/divemakeup.png
@@ -322,8 +334,11 @@ fi
 /opt/divemakeup/dive-runtime
 /opt/divemakeup/dive-mcp
 /opt/divemakeup/dive-launcher
+/opt/divemakeup/dive-claude-bridge
 ${RPM_LOCAL_LLM_FILES}
 /usr/bin/divemakeup
+/usr/bin/dive-claude-bridge
+/usr/lib/systemd/user/dive-claude-bridge.service
 /usr/share/applications/divemakeup.desktop
 /usr/share/pixmaps/divemakeup.png
 /usr/share/icons/hicolor/1024x1024/apps/divemakeup.png
