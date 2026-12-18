@@ -376,9 +376,48 @@ jobs:
           path: dist-release/*
           if-no-files-found: error
 
+  package-arch:
+    name: Package Arch Linux (${{ matrix.arch }})
+    needs: verify-gates
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed git go curl
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build & package Arch Linux (.pkg.tar.zst)
+        env:
+          RELEASE_VERSION: ${{ needs.verify-gates.outputs.version }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          BUNDLE_MODE: ${{ needs.verify-gates.outputs.bundle_mode }}
+        run: |
+          # makepkg refuses root: build as an unprivileged user. Go fetches the go.mod toolchain (1.27.5).
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && git config --global --add safe.directory '$GITHUB_WORKSPACE' && \
+            if [ '$BUNDLE_MODE' = bundled ]; then OS=linux ARCH='$TARGET_ARCH' OUT_DIR=/tmp/local-llm ./scripts/fetch_local_llm_bundle.sh && export LOCAL_LLM_DIR=/tmp/local-llm; fi && \
+            VERSION='$RELEASE_VERSION' ARCH='$TARGET_ARCH' BUNDLE_MODE='$BUNDLE_MODE' OUT_DIR=dist-arch ./scripts/package_arch.sh"
+          # Keep only the Arch artifacts; the tarball is already published by package-linux.
+          find dist-arch -maxdepth 1 -type f ! -name '*.pkg.tar.zst' ! -name 'SHA256SUMS-arch-*.txt' -delete
+          pacman -Qip dist-arch/*.pkg.tar.zst
+
+      - name: Upload Arch Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: divemakeup-arch-${{ matrix.arch }}
+          path: dist-arch/*
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [verify-gates, package-macos, package-windows, package-linux]
+    needs: [verify-gates, package-macos, package-windows, package-linux, package-arch]
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
@@ -410,6 +449,7 @@ jobs:
           | **macOS 14+** | Apple Silicon (`arm64`) / Intel (`amd64`) | `.dmg`, `.app.tar.gz` | Native ScreenCaptureKit, CoreGraphics, AudioCapture, CGEventTap. Signed with Apple Developer ID Application (Hardened Runtime), Apple notarized, and stapled for Gatekeeper. |
           | **Windows 10/11** | `amd64` / `arm64` | `.msix`, `-portable.zip` | Native DXGI Duplication, HDR LUT tone-mapping, `WDA_EXCLUDEFROMCAPTURE=0x11`, SendInput, Win32 UIA grounding, WH_KEYBOARD_LL/WH_MOUSE_LL. (Unsigned until SignPath Foundation approval — see `docs/CODE_SIGNING_POLICY.md`.) |
           | **Linux (Wayland & X11)** | `amd64` / `arm64` | `.tar.gz`, `.deb`, `.rpm` | Formal M4 support: MyGo GTK4/Vulkan UI, XDG Desktop Portal / PipeWire + X11 capture, 8-transform wlroots geometry, `SO_PEERCRED` IPC, 3 offline sandboxes, Replay, SQLite/VFS, and MCP 2.0. |
+          | **Arch Linux** | `x86_64` / `aarch64` | `.pkg.tar.zst` | Same layout as the `.deb`/`.rpm`, including the `dive-claude-bridge` systemd user unit. Install with `sudo pacman -U divemakeup-*.pkg.tar.zst`. |
 
           ## Checksum Verification
 
