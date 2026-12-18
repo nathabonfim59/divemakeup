@@ -194,6 +194,7 @@ ALL_CMDS=(
   dive-runtime
   dive-mcp
   dive-launcher
+  dive-claude-bridge
 )
 
 for bin in "${ALL_CMDS[@]}"; do
@@ -222,6 +223,7 @@ if [[ "$IS_DARWIN" -eq 1 ]]; then
     "dive-supervisor:com.webcasa.divemakeup.supervisor:${ENT_BASE}"
     "dive-runtime:com.webcasa.divemakeup.runtime:${ENT_BASE}"
     "dive-mcp:com.webcasa.divemakeup.mcp:${ENT_BASE}"
+    "dive-claude-bridge:com.webcasa.divemakeup.claudebridge:${ENT_BASE}"
     "dive-launcher:com.webcasa.divemakeup:${ENT_DIVE}"
   )
 
