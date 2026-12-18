@@ -1,0 +1,17 @@
+# systemd user unit for the Hex + Claude subscription bridge (docs/adr/0007-hex-claude-bridge.md).
+# Install:  cp dive-claude-bridge.service ~/.config/systemd/user/ && systemctl --user enable --now dive-claude-bridge
+[Unit]
+Description=Dive Makeup bridge: Hex speech-to-text + Claude subscription (loopback only)
+After=hex.service
+Wants=hex.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/dive-claude-bridge -addr 127.0.0.1:8765
+Restart=on-failure
+RestartSec=3
+# No PrivateTmp: `hex transcribe` may hand the temp audio path to the running Hex service.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
