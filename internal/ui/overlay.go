@@ -8,6 +8,7 @@ import (
 	"sort"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -40,6 +41,9 @@ type OverlayStore struct {
 	selfPollutionMarker bool
 	sharingActive       bool
 	reduceMotion        bool
+
+	paintMu sync.Mutex
+	painted []paintedMaskRecord // own-surface masks of recent paints (overlay_mask.go)
 
 	subMu  sync.Mutex
 	nextID uint64
@@ -403,10 +407,21 @@ func RenderOverlay(store *OverlayStore) {
 
 	canvas := ui.Box().Style(overlayRoot).Draw(func(p *ui.Painter, r ui.Rect) {
 		_, items, marker := store.Snapshot()
-		if store.SharingActive() || marker || len(items) > 0 {
+		border := store.SharingActive() || marker || len(items) > 0
+		if border {
 			PaintOverlayBorder(p, r)
 		}
 		PaintAnnotations(p, r, items, p.ReduceMotion() || store.ReduceMotion())
+		store.recordPaintedMasks(overlayMaskRects(r, border, items, func(text string, platter bool, maxW float32) (float32, float32) {
+			attr := overlayLabelTextAttr
+			if platter {
+				attr = overlayPlatterAttr
+			}
+			if l := p.ShapeText(text, attr, maxW); l != nil {
+				return l.Width, l.Height
+			}
+			return 0, 0
+		}), time.Now())
 	})
 
 	unsub := store.Subscribe(func() {

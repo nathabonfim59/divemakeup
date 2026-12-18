@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,11 +23,75 @@ import (
 var errNiriUnavailable = errors.New("observe: niri IPC unavailable")
 
 type niriWindow struct {
-	ID      uint64 `json:"id"`
-	Title   string `json:"title"`
-	AppID   string `json:"app_id"`
-	PID     int    `json:"pid"`
-	Focused bool   `json:"is_focused"`
+	ID          uint64            `json:"id"`
+	Title       string            `json:"title"`
+	AppID       string            `json:"app_id"`
+	PID         int               `json:"pid"`
+	Focused     bool              `json:"is_focused"`
+	Floating    bool              `json:"is_floating"`
+	WorkspaceID *uint64           `json:"workspace_id"`
+	Layout      *niriWindowLayout `json:"layout"`
+}
+
+type niriWindowLayout struct {
+	TileSize [2]float64 `json:"tile_size"`
+	// TilePosInWorkspaceView is the tile's position relative to its output, in logical pixels.
+	// niri only reports it for floating windows; tiled ones are null.
+	TilePosInWorkspaceView *[2]float64 `json:"tile_pos_in_workspace_view"`
+}
+
+type niriWorkspace struct {
+	ID       uint64  `json:"id"`
+	Output   *string `json:"output"`
+	IsActive bool    `json:"is_active"`
+}
+
+func niriWindows(ctx context.Context) ([]niriWindow, error) {
+	var ws []niriWindow
+	err := niriRequest(ctx, "Windows", &ws)
+	return ws, err
+}
+
+func niriWorkspaces(ctx context.Context) ([]niriWorkspace, error) {
+	var ws []niriWorkspace
+	err := niriRequest(ctx, "Workspaces", &ws)
+	return ws, err
+}
+
+// niriOwnWindowPlacement is where one of the app's own toplevel windows is shown.
+type niriOwnWindowPlacement struct {
+	Output   string
+	Rect     domain.Rect // output-relative logical rect; valid only when Located
+	Located  bool
+	WindowID uint64
+}
+
+// visibleOwnWindows lists the windows of the given PIDs that sit on an active (shown) workspace.
+// Windows on hidden workspaces cannot appear in a capture and are skipped.
+func visibleOwnWindows(windows []niriWindow, workspaces []niriWorkspace, pids []int) []niriOwnWindowPlacement {
+	active := map[uint64]string{}
+	for _, w := range workspaces {
+		if w.IsActive && w.Output != nil {
+			active[w.ID] = *w.Output
+		}
+	}
+	var out []niriOwnWindowPlacement
+	for _, w := range windows {
+		if w.PID <= 0 || !slices.Contains(pids, w.PID) || w.WorkspaceID == nil {
+			continue
+		}
+		output, ok := active[*w.WorkspaceID]
+		if !ok {
+			continue
+		}
+		p := niriOwnWindowPlacement{Output: output, WindowID: w.ID}
+		if l := w.Layout; l != nil && l.TilePosInWorkspaceView != nil && l.TileSize[0] > 0 && l.TileSize[1] > 0 {
+			p.Rect = domain.Rect{X: l.TilePosInWorkspaceView[0], Y: l.TilePosInWorkspaceView[1], Width: l.TileSize[0], Height: l.TileSize[1]}
+			p.Located = true
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 type niriOutput struct {

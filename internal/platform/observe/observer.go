@@ -37,6 +37,22 @@ type Options struct {
 	ExcludeWindowIDs []uint64
 	Privacy          privacy.Policy
 	CaptureTimeout   time.Duration
+	// OwnSurfaces reports where the app's own visible surfaces are, for backends that cannot
+	// exclude them at the OS level (Linux Wayland). Optional; see OwnSurfacesFunc.
+	OwnSurfaces OwnSurfacesFunc
+}
+
+// OwnSurfacesFunc returns the desktop-global logical rectangles of the app's own visible surfaces
+// (overlay drawings, floating bars) that the UI can locate. ok=false means they could not be
+// determined in time, which keeps captures from being reported as masked.
+type OwnSurfacesFunc func(ctx context.Context) (rects []domain.Rect, ok bool)
+
+// ownSurfaceMasker is implemented by backends without OS-level own-window exclusion. After a
+// capture it adds own-surface masks (the UI-reported rects plus whatever the backend can locate
+// itself) to each frame and sets the frame's Exclusion: ExclusionFallbackMasked only when every
+// own surface is accounted for, ExclusionUnknown otherwise.
+type ownSurfaceMasker interface {
+	maskOwnSurfaces(ctx context.Context, frames []privacy.RawDisplayFrame, excludePIDs []int, uiRects []domain.Rect, uiOK bool)
 }
 
 // RedactedWindowSummary strips raw window titles so diagnostic probe reports NEVER leak
@@ -109,6 +125,7 @@ type Observer struct {
 	baseExcludePIDs  []int
 	extraExcludePIDs []int
 	excludeWindowIDs []uint64
+	ownSurfaces      OwnSurfacesFunc
 
 	// Serializes consistency-checked captures so Revision snapshots and pixel buffers match atomically.
 	capMu sync.Mutex
@@ -149,10 +166,19 @@ func newWithBackend(backend platformBackend, opts Options) *Observer {
 		captureTimeout:   timeout,
 		baseExcludePIDs:  pids,
 		excludeWindowIDs: slices.Clone(opts.ExcludeWindowIDs),
+		ownSurfaces:      opts.OwnSurfaces,
 	}
 	o.displayRev.Store(1)
 	o.targetRev.Store(1)
 	return o
+}
+
+// SetOwnSurfacesProvider installs (or clears, with nil) the provider of the app's own visible
+// surfaces, used where the platform cannot exclude them from capture (see Options.OwnSurfaces).
+func (o *Observer) SetOwnSurfacesProvider(fn OwnSurfacesFunc) {
+	o.mu.Lock()
+	o.ownSurfaces = fn
+	o.mu.Unlock()
 }
 
 // SetExtraExcludePIDs dynamically updates auxiliary Dive Makeup helper PIDs (e.g. isolated
@@ -460,11 +486,24 @@ func (o *Observer) captureInternal(ctx context.Context, req ports.CaptureRequest
 		return domain.ObservationSnapshot{}, privacy.SelfPollutionResult{}, privacy.ExclusionUnknown, timings, err
 	}
 
+	masker, needsOwnMasks := o.backend.(ownSurfaceMasker)
+	var ownBefore []domain.Rect
+	ownBeforeOK := false
+	if needsOwnMasks {
+		ownBefore, ownBeforeOK = o.queryOwnSurfaces(capCtx)
+	}
+
 	tCap := time.Now()
 	rawFrames, err := o.backend.CaptureDisplays(capCtx, targetDisplays, excludePIDs, o.excludeWindowIDs, pol.IsSensitiveWindow)
 	timings.backendCapture = time.Since(tCap)
 	if err != nil {
 		return domain.ObservationSnapshot{}, privacy.SelfPollutionResult{}, privacy.ExclusionFailed, timings, err
+	}
+	if needsOwnMasks {
+		// Mask the union of where own surfaces were before and after the pixels were taken, so a
+		// surface that moved or appeared mid-capture is still covered.
+		ownAfter, ownAfterOK := o.queryOwnSurfaces(capCtx)
+		masker.maskOwnSurfaces(capCtx, rawFrames, excludePIDs, append(ownBefore, ownAfter...), ownBeforeOK && ownAfterOK)
 	}
 
 	// Post-capture consistency re-verification (eliminates TOCTOU if foreground switched to a
@@ -686,4 +725,14 @@ func largestIntersectionDisplay(displays []domain.DisplayInfo, winBounds domain.
 		}
 	}
 	return bestID
+}
+
+func (o *Observer) queryOwnSurfaces(ctx context.Context) ([]domain.Rect, bool) {
+	o.mu.Lock()
+	fn := o.ownSurfaces
+	o.mu.Unlock()
+	if fn == nil {
+		return nil, false
+	}
+	return fn(ctx)
 }

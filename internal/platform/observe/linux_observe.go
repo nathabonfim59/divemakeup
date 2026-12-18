@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maps"
+	"math"
 	"runtime"
 	"slices"
 	"strconv"
@@ -189,6 +191,99 @@ func (b *linuxBackend) CaptureDisplays(ctx context.Context, displays []domain.Di
 		})
 	}
 	return frames, nil
+}
+
+// maskOwnSurfaces adds masks for Dive's own surfaces, which Wayland cannot exclude from capture:
+//   - uiRects: layer surfaces the UI places itself (overlay drawings and border, LiveBar,
+//     QuickInput), in desktop logical coordinates;
+//   - on niri, the app's toplevel windows on shown workspaces, located through niri IPC.
+//
+// A frame is ExclusionFallbackMasked only when every own surface on it is accounted for. It stays
+// ExclusionUnknown (no upload, nothing sticky) when the UI could not report its surfaces, when the
+// compositor gives no way to find the app's toplevels (not niri), or when one of them is tiled
+// on that output (niri does not report tiled window positions).
+func (b *linuxBackend) maskOwnSurfaces(ctx context.Context, frames []privacy.RawDisplayFrame, excludePIDs []int, uiRects []domain.Rect, uiOK bool) {
+	for i := range frames {
+		frames[i].Exclusion = privacy.ExclusionUnknown
+	}
+	if !uiOK {
+		return
+	}
+	windows, werr := niriWindows(ctx)
+	workspaces, serr := niriWorkspaces(ctx)
+	if werr != nil || serr != nil {
+		return
+	}
+	b.mu.Lock()
+	nameToID := maps.Clone(b.nameToID)
+	b.mu.Unlock()
+
+	located := map[string][]domain.Rect{} // display ID -> desktop-global rects
+	unlocatable := map[string]bool{}
+	byID := map[string]domain.DisplayInfo{}
+	for _, f := range frames {
+		byID[f.Display.ID] = f.Display
+	}
+	for _, p := range visibleOwnWindows(windows, workspaces, excludePIDs) {
+		id, ok := nameToID[p.Output]
+		if !ok {
+			// An output we have no display for: if it is captured at all, we cannot tell where.
+			for _, f := range frames {
+				unlocatable[f.Display.ID] = true
+			}
+			continue
+		}
+		d, captured := byID[id]
+		if !captured {
+			continue
+		}
+		if !p.Located {
+			unlocatable[id] = true
+			continue
+		}
+		r := p.Rect
+		r.X += d.LogicalBounds.X
+		r.Y += d.LogicalBounds.Y
+		located[id] = append(located[id], r)
+	}
+
+	for i := range frames {
+		f := &frames[i]
+		if unlocatable[f.Display.ID] {
+			continue
+		}
+		rects := append(slices.Clone(uiRects), located[f.Display.ID]...)
+		f.OwnWindowRegions = append(f.OwnWindowRegions, projectLogicalRects(rects, f.Display.LogicalBounds, f.Image.Bounds())...)
+		f.Exclusion = privacy.ExclusionFallbackMasked
+	}
+}
+
+// ownMaskPad covers anti-aliasing, shadows and borders drawn just outside a surface's bounds.
+const ownMaskPad = 3
+
+// projectLogicalRects maps desktop-global logical rects onto a display's captured image,
+// dropping those that miss the display and rounding outward.
+func projectLogicalRects(rects []domain.Rect, display domain.Rect, img image.Rectangle) []image.Rectangle {
+	if display.Width <= 0 || display.Height <= 0 || img.Empty() {
+		return nil
+	}
+	sx := float64(img.Dx()) / display.Width
+	sy := float64(img.Dy()) / display.Height
+	var out []image.Rectangle
+	for _, r := range rects {
+		if r.Width <= 0 || r.Height <= 0 {
+			continue
+		}
+		x0 := (r.X - display.X - ownMaskPad) * sx
+		y0 := (r.Y - display.Y - ownMaskPad) * sy
+		x1 := (r.X + r.Width - display.X + ownMaskPad) * sx
+		y1 := (r.Y + r.Height - display.Y + ownMaskPad) * sy
+		pr := image.Rect(int(math.Floor(x0)), int(math.Floor(y0)), int(math.Ceil(x1)), int(math.Ceil(y1))).Add(img.Min).Intersect(img)
+		if !pr.Empty() {
+			out = append(out, pr)
+		}
+	}
+	return out
 }
 
 func (b *linuxBackend) Close() error { return nil }
