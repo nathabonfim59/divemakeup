@@ -206,6 +206,8 @@ provider and STT settings. Claude runs with **no tools, no MCP servers, plan mod
 environment and an empty read-only working directory**, so a malicious screen cannot make it act on
 your machine. See [ADR-0007](docs/adr/0007-hex-claude-bridge.md).
 
+**Arch Linux:** `sudo pacman -U divemakeup-*.pkg.tar.zst` from the release (or build it with `VERSION=x.y.z ARCH=amd64 ./scripts/package_arch.sh`), then `systemctl --user enable --now dive-claude-bridge`.
+
 **Requirements:** [Hex](https://hex.kitlangton.com) 3.5+ running with a model installed, and the
 `claude` CLI signed in (`claude` → `/login` with your subscription).
 
