@@ -13,6 +13,8 @@ Binary distributions of Dive Makeup incorporate the following permissive open-so
   Official Model Context Protocol (MCP) Go SDK.
 - **`modernc.org/sqlite` (`v1.64.0`)** — BSD-3-Clause License (and embedded SQLite Public Domain engine)  
   Pure-Go SQLite database driver (linked strictly inside `dive-broker`, never in read-only `dive`).
+- **`github.com/godbus/dbus/v5` (`v5.2.2`)** — BSD-2-Clause License  
+  Pure-Go D-Bus client, used only by the Linux xdg-desktop-portal screenshot fallback.
 - **`golang.org/x/sys` (`v0.50.0`)** and **`golang.org/x/*`** — BSD-3-Clause License  
   Go supplementary operating-system and runtime libraries.
 
